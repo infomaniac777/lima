@@ -120,6 +120,9 @@ func snapshotDeleteAction(cmd *cobra.Command, args []string) error {
 	if len(inst.Errors) > 0 {
 		return fmt.Errorf("errors inspecting instance: %+v", inst.Errors)
 	}
+	if inst.Status == limatype.StatusSuspended {
+		return fmt.Errorf("cannot apply a snapshot to suspended instance %#q (run `limactl stop -f %s` first)", inst.Name, inst.Name)
+	}
 
 	id, err := cmd.Flags().GetString("id")
 	if err != nil {
@@ -175,6 +178,9 @@ func snapshotApplyAction(cmd *cobra.Command, args []string) error {
 	}
 	if len(inst.Errors) > 0 {
 		return fmt.Errorf("errors inspecting instance: %+v", inst.Errors)
+	}
+	if inst.Status == limatype.StatusSuspended {
+		return fmt.Errorf("cannot apply a snapshot to suspended instance %#q (run `limactl stop -f %s` first)", inst.Name, inst.Name)
 	}
 
 	id, err := cmd.Flags().GetString("id")

@@ -68,6 +68,9 @@ func editAction(cmd *cobra.Command, args []string) error {
 		if inst.Status == limatype.StatusRunning {
 			return errors.New("cannot edit a running instance")
 		}
+		if inst.Status == limatype.StatusSuspended {
+			return errors.New("cannot edit a suspended instance (resume or run `limactl stop -f` first)")
+		}
 		filePath = filepath.Join(inst.Dir, filenames.LimaYAML)
 	} else {
 		// absolute path is required for `limayaml.Validate`

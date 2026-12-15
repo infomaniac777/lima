@@ -33,7 +33,8 @@ const (
 
 const (
 	LimaYAML                = "lima.yaml"
-	LimaVersion             = "lima-version" // Lima version used to create instance
+	LimaYAMLSuspended       = "lima.yaml.suspended" // pinned copy of lima.yaml saved on suspend
+	LimaVersion             = "lima-version"        // Lima version used to create instance
 	CIDataISO               = "cidata.iso"
 	CIDataISODir            = "cidata"
 	CloudConfig             = "cloud-config.yaml"

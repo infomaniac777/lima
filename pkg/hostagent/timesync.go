@@ -23,10 +23,12 @@ func (a *HostAgent) startTimeSync(ctx context.Context) {
 		return
 	}
 
-	select {
-	case <-time.After(timeSyncStartupDelay):
-	case <-ctx.Done():
-		return
+	if !a.resuming {
+		select {
+		case <-time.After(timeSyncStartupDelay):
+		case <-ctx.Done():
+			return
+		}
 	}
 
 	ticker := time.NewTicker(timeSyncInterval)

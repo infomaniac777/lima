@@ -196,6 +196,11 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 	}
 
 	resuming := inst.Status == limatype.StatusSuspended
+	if resuming {
+		if err := loadPinnedYAMLIfChanged(ctx, inst); err != nil {
+			return nil, err
+		}
+	}
 	var iid string
 	if !resuming {
 		switch *inst.Config.OS {
@@ -472,6 +477,12 @@ func (a *HostAgent) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if a.resuming {
+		pinnedYAML := filepath.Join(a.instDir, filenames.LimaYAMLSuspended)
+		if rmErr := os.Remove(pinnedYAML); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			logrus.WithError(rmErr).Warnf("Failed to remove %#q", pinnedYAML)
+		}
+	}
 
 	if err := a.driver.AdditionalSetupForSSH(ctx); err != nil {
 		return err
@@ -579,6 +590,9 @@ func (a *HostAgent) startRoutinesAndWait(ctx context.Context, errCh <-chan error
 	cancelHA()
 	var stopErr error
 	if suspending {
+		if err := pinLimaYAML(a.instDir); err != nil {
+			logrus.WithError(err).Warn("Failed to pin lima.yaml before suspend")
+		}
 		if suspender, ok := a.concreteDriver().(driver.Suspender); ok {
 			stopErr = suspender.Suspend(ctx)
 		} else {
@@ -620,6 +634,36 @@ func (a *HostAgent) Suspend(ctx context.Context) error {
 	a.suspendOnce.Do(func() {
 		close(a.suspendCh)
 	})
+	return nil
+}
+
+func pinLimaYAML(instDir string) error {
+	data, err := os.ReadFile(filepath.Join(instDir, filenames.LimaYAML))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(instDir, filenames.LimaYAMLSuspended), data, 0o600)
+}
+
+func loadPinnedYAMLIfChanged(ctx context.Context, inst *limatype.Instance) error {
+	pinnedPath := filepath.Join(inst.Dir, filenames.LimaYAMLSuspended)
+	pinnedBytes, err := os.ReadFile(pinnedPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	currentBytes, err := os.ReadFile(filepath.Join(inst.Dir, filenames.LimaYAML))
+	if err == nil && bytes.Equal(pinnedBytes, currentBytes) {
+		return nil
+	}
+	logrus.Warnf("%s was modified while suspended; using configuration from suspend time (run `limactl stop -f` and `limactl start` to apply changes)", filenames.LimaYAML)
+	y, err := store.LoadYAMLByFilePath(ctx, pinnedPath)
+	if err != nil {
+		return fmt.Errorf("failed to load pinned %#q: %w", pinnedPath, err)
+	}
+	inst.Config = y
 	return nil
 }
 

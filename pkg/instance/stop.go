@@ -141,9 +141,11 @@ func StopForcibly(inst *limatype.Instance) {
 		logrus.Info("The host agent process seems already stopped")
 	}
 
-	statePath := filepath.Join(inst.Dir, filenames.VzMachineState)
-	if err := os.Remove(statePath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		logrus.WithError(err).Warnf("Failed to remove %#q", statePath)
+	for _, name := range []string{filenames.VzMachineState, filenames.LimaYAMLSuspended} {
+		p := filepath.Join(inst.Dir, name)
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			logrus.WithError(err).Warnf("Failed to remove %#q", p)
+		}
 	}
 
 	globPatterns := strings.ReplaceAll(strings.Join(filenames.TmpFileSuffixes, " "), ".", "*.")
