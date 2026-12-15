@@ -747,14 +747,16 @@ const file_driver_proto_rawDesc = "" +
 	"\x15ListSnapshotsResponse\x12'\n" +
 	"\tsnapshots\x18\x02 \x03(\v2\t.SnapshotR\tsnapshotsJ\x04\b\x01\x10\x02\"B\n" +
 	"\x19ForwardGuestAgentResponse\x12%\n" +
-	"\x0eshould_forward\x18\x01 \x01(\bR\rshouldForward2\xee\t\n" +
+	"\x0eshould_forward\x18\x01 \x01(\bR\rshouldForward2\xa9\n" +
+	"\n" +
 	"\x06Driver\x12:\n" +
 	"\bValidate\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x128\n" +
 	"\x06Create\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x12<\n" +
 	"\n" +
 	"CreateDisk\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x121\n" +
 	"\x05Start\x12\x16.google.protobuf.Empty\x1a\x0e.StartResponse0\x01\x126\n" +
-	"\x04Stop\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x128\n" +
+	"\x04Stop\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x129\n" +
+	"\aSuspend\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x128\n" +
 	"\x06Delete\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x12;\n" +
 	"\vBootScripts\x12\x16.google.protobuf.Empty\x1a\x14.BootScriptsResponse\x128\n" +
 	"\x06RunGUI\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x12N\n" +
@@ -813,43 +815,45 @@ var file_driver_proto_depIdxs = []int32{
 	16, // 5: Driver.CreateDisk:input_type -> google.protobuf.Empty
 	16, // 6: Driver.Start:input_type -> google.protobuf.Empty
 	16, // 7: Driver.Stop:input_type -> google.protobuf.Empty
-	16, // 8: Driver.Delete:input_type -> google.protobuf.Empty
-	16, // 9: Driver.BootScripts:input_type -> google.protobuf.Empty
-	16, // 10: Driver.RunGUI:input_type -> google.protobuf.Empty
-	6,  // 11: Driver.ChangeDisplayPassword:input_type -> ChangeDisplayPasswordRequest
-	16, // 12: Driver.GetDisplayConnection:input_type -> google.protobuf.Empty
-	8,  // 13: Driver.CreateSnapshot:input_type -> CreateSnapshotRequest
-	9,  // 14: Driver.ApplySnapshot:input_type -> ApplySnapshotRequest
-	10, // 15: Driver.DeleteSnapshot:input_type -> DeleteSnapshotRequest
-	16, // 16: Driver.ListSnapshots:input_type -> google.protobuf.Empty
-	16, // 17: Driver.ForwardGuestAgent:input_type -> google.protobuf.Empty
-	16, // 18: Driver.GuestAgentConn:input_type -> google.protobuf.Empty
-	4,  // 19: Driver.Configure:input_type -> SetConfigRequest
-	16, // 20: Driver.Info:input_type -> google.protobuf.Empty
-	16, // 21: Driver.SSHAddress:input_type -> google.protobuf.Empty
-	16, // 22: Driver.AdditionalSetupForSSH:input_type -> google.protobuf.Empty
-	16, // 23: Driver.Validate:output_type -> google.protobuf.Empty
-	16, // 24: Driver.Create:output_type -> google.protobuf.Empty
-	16, // 25: Driver.CreateDisk:output_type -> google.protobuf.Empty
-	3,  // 26: Driver.Start:output_type -> StartResponse
-	16, // 27: Driver.Stop:output_type -> google.protobuf.Empty
-	16, // 28: Driver.Delete:output_type -> google.protobuf.Empty
-	0,  // 29: Driver.BootScripts:output_type -> BootScriptsResponse
-	16, // 30: Driver.RunGUI:output_type -> google.protobuf.Empty
-	16, // 31: Driver.ChangeDisplayPassword:output_type -> google.protobuf.Empty
-	7,  // 32: Driver.GetDisplayConnection:output_type -> GetDisplayConnectionResponse
-	16, // 33: Driver.CreateSnapshot:output_type -> google.protobuf.Empty
-	16, // 34: Driver.ApplySnapshot:output_type -> google.protobuf.Empty
-	16, // 35: Driver.DeleteSnapshot:output_type -> google.protobuf.Empty
-	12, // 36: Driver.ListSnapshots:output_type -> ListSnapshotsResponse
-	13, // 37: Driver.ForwardGuestAgent:output_type -> ForwardGuestAgentResponse
-	16, // 38: Driver.GuestAgentConn:output_type -> google.protobuf.Empty
-	5,  // 39: Driver.Configure:output_type -> SetConfigResponse
-	2,  // 40: Driver.Info:output_type -> InfoResponse
-	1,  // 41: Driver.SSHAddress:output_type -> SSHAddressResponse
-	16, // 42: Driver.AdditionalSetupForSSH:output_type -> google.protobuf.Empty
-	23, // [23:43] is the sub-list for method output_type
-	3,  // [3:23] is the sub-list for method input_type
+	16, // 8: Driver.Suspend:input_type -> google.protobuf.Empty
+	16, // 9: Driver.Delete:input_type -> google.protobuf.Empty
+	16, // 10: Driver.BootScripts:input_type -> google.protobuf.Empty
+	16, // 11: Driver.RunGUI:input_type -> google.protobuf.Empty
+	6,  // 12: Driver.ChangeDisplayPassword:input_type -> ChangeDisplayPasswordRequest
+	16, // 13: Driver.GetDisplayConnection:input_type -> google.protobuf.Empty
+	8,  // 14: Driver.CreateSnapshot:input_type -> CreateSnapshotRequest
+	9,  // 15: Driver.ApplySnapshot:input_type -> ApplySnapshotRequest
+	10, // 16: Driver.DeleteSnapshot:input_type -> DeleteSnapshotRequest
+	16, // 17: Driver.ListSnapshots:input_type -> google.protobuf.Empty
+	16, // 18: Driver.ForwardGuestAgent:input_type -> google.protobuf.Empty
+	16, // 19: Driver.GuestAgentConn:input_type -> google.protobuf.Empty
+	4,  // 20: Driver.Configure:input_type -> SetConfigRequest
+	16, // 21: Driver.Info:input_type -> google.protobuf.Empty
+	16, // 22: Driver.SSHAddress:input_type -> google.protobuf.Empty
+	16, // 23: Driver.AdditionalSetupForSSH:input_type -> google.protobuf.Empty
+	16, // 24: Driver.Validate:output_type -> google.protobuf.Empty
+	16, // 25: Driver.Create:output_type -> google.protobuf.Empty
+	16, // 26: Driver.CreateDisk:output_type -> google.protobuf.Empty
+	3,  // 27: Driver.Start:output_type -> StartResponse
+	16, // 28: Driver.Stop:output_type -> google.protobuf.Empty
+	16, // 29: Driver.Suspend:output_type -> google.protobuf.Empty
+	16, // 30: Driver.Delete:output_type -> google.protobuf.Empty
+	0,  // 31: Driver.BootScripts:output_type -> BootScriptsResponse
+	16, // 32: Driver.RunGUI:output_type -> google.protobuf.Empty
+	16, // 33: Driver.ChangeDisplayPassword:output_type -> google.protobuf.Empty
+	7,  // 34: Driver.GetDisplayConnection:output_type -> GetDisplayConnectionResponse
+	16, // 35: Driver.CreateSnapshot:output_type -> google.protobuf.Empty
+	16, // 36: Driver.ApplySnapshot:output_type -> google.protobuf.Empty
+	16, // 37: Driver.DeleteSnapshot:output_type -> google.protobuf.Empty
+	12, // 38: Driver.ListSnapshots:output_type -> ListSnapshotsResponse
+	13, // 39: Driver.ForwardGuestAgent:output_type -> ForwardGuestAgentResponse
+	16, // 40: Driver.GuestAgentConn:output_type -> google.protobuf.Empty
+	5,  // 41: Driver.Configure:output_type -> SetConfigResponse
+	2,  // 42: Driver.Info:output_type -> InfoResponse
+	1,  // 43: Driver.SSHAddress:output_type -> SSHAddressResponse
+	16, // 44: Driver.AdditionalSetupForSSH:output_type -> google.protobuf.Empty
+	24, // [24:45] is the sub-list for method output_type
+	3,  // [3:24] is the sub-list for method input_type
 	3,  // [3:3] is the sub-list for extension type_name
 	3,  // [3:3] is the sub-list for extension extendee
 	0,  // [0:3] is the sub-list for field type_name

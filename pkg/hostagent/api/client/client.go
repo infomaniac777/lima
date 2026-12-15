@@ -24,6 +24,8 @@ type HostAgentClient interface {
 	Info(context.Context) (*api.Info, error)
 	// Screenshot captures the VM display. format is "png" or "bmp" (default "png").
 	Screenshot(context.Context, string) ([]byte, error)
+	// Suspend requests the hostagent to suspend the VM state to disk.
+	Suspend(context.Context) error
 }
 
 // NewHostAgentClient creates a client.
@@ -106,4 +108,22 @@ func (c *client) Screenshot(ctx context.Context, format string) ([]byte, error) 
 		return nil, fmt.Errorf("screenshot response exceeds %d MB limit", maxScreenshotSize>>20)
 	}
 	return data, nil
+}
+
+func (c *client) Suspend(ctx context.Context) error {
+	u := fmt.Sprintf("http://%s/%s/suspend", c.dummyHost, c.version)
+	resp, err := httpclientutil.Post(ctx, c.HTTPClient(), u, nil)
+	if err != nil {
+		if httpErr, ok := errors.AsType[*httpclientutil.HTTPStatusError](err); ok {
+			switch httpErr.StatusCode {
+			case http.StatusNotFound:
+				return errors.New("hostagent does not support suspend — restart the instance to pick up the latest hostagent binary")
+			case http.StatusNotImplemented:
+				return httpErr
+			}
+		}
+		return err
+	}
+	_ = resp.Body.Close()
+	return nil
 }

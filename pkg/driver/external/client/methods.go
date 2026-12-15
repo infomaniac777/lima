@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/lima-vm/lima/v2/pkg/driver"
@@ -371,5 +373,20 @@ func (d *DriverClient) AdditionalSetupForSSH(ctx context.Context) error {
 	}
 
 	d.logger.Debug("Additional setup for SSH completed successfully")
+	return nil
+}
+
+var _ driver.Suspender = (*DriverClient)(nil)
+
+func (d *DriverClient) Suspend(ctx context.Context) error {
+	d.logger.Debug("Suspending driver instance")
+	if _, err := d.DriverSvc.Suspend(ctx, &emptypb.Empty{}); err != nil {
+		if status.Code(err) == codes.Unimplemented {
+			return driver.ErrDriverNotSuspender
+		}
+		d.logger.WithError(err).Error("Suspend failed")
+		return err
+	}
+	d.logger.Debug("Driver instance suspended successfully")
 	return nil
 }

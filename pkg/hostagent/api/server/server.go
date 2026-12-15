@@ -98,7 +98,27 @@ func (b *Backend) GetScreenshot(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+// PostSuspend is the handler for POST /v1/suspend.
+func (b *Backend) PostSuspend(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	ctx := r.Context()
+	if err := b.Agent.Suspend(ctx); err != nil {
+		ec := http.StatusInternalServerError
+		if errors.Is(err, driver.ErrDriverNotSuspender) {
+			ec = http.StatusNotImplemented
+		}
+		b.onError(w, err, ec)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
 func AddRoutes(r *http.ServeMux, b *Backend) {
 	r.Handle("/v1/info", http.HandlerFunc(b.GetInfo))
 	r.Handle("/v1/screenshot", http.HandlerFunc(b.GetScreenshot))
+	r.Handle("/v1/suspend", http.HandlerFunc(b.PostSuspend))
 }

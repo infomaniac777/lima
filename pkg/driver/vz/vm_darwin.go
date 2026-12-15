@@ -138,7 +138,12 @@ func startVM(ctx context.Context, inst *limatype.Instance, sshLocalPort int, onV
 		return nil, nil, nil, err
 	}
 
-	err = machine.Start()
+	statePath := filepath.Join(inst.Dir, filenames.VzMachineState)
+	if osutil.FileExists(statePath) {
+		err = restoreVM(machine, statePath)
+	} else {
+		err = machine.Start()
+	}
 	if err != nil {
 		stopStateNotify()
 		retainedFDs.CloseAll()

@@ -1,5 +1,5 @@
 
- 
+Û
 driver.protogoogle/protobuf/empty.protogoogle/protobuf/timestamp.proto"Ž
 BootScriptsResponse;
 scripts (2!.BootScriptsResponse.ScriptsEntryRscripts:
@@ -37,14 +37,16 @@ created_at (2.google.protobuf.TimestampR	createdAt"F
 ListSnapshotsResponse'
 	snapshots (2	.SnapshotR	snapshotsJ"B
 ForwardGuestAgentResponse%
-should_forward (RshouldForward2î	
+should_forward (RshouldForward2©
+
 Driver:
 Validate.google.protobuf.Empty.google.protobuf.Empty8
 Create.google.protobuf.Empty.google.protobuf.Empty<
 
 CreateDisk.google.protobuf.Empty.google.protobuf.Empty1
 Start.google.protobuf.Empty.StartResponse06
-Stop.google.protobuf.Empty.google.protobuf.Empty8
+Stop.google.protobuf.Empty.google.protobuf.Empty9
+Suspend.google.protobuf.Empty.google.protobuf.Empty8
 Delete.google.protobuf.Empty.google.protobuf.Empty;
 BootScripts.google.protobuf.Empty.BootScriptsResponse8
 RunGUI.google.protobuf.Empty.google.protobuf.EmptyN

@@ -25,6 +25,7 @@ const (
 	Driver_CreateDisk_FullMethodName            = "/Driver/CreateDisk"
 	Driver_Start_FullMethodName                 = "/Driver/Start"
 	Driver_Stop_FullMethodName                  = "/Driver/Stop"
+	Driver_Suspend_FullMethodName               = "/Driver/Suspend"
 	Driver_Delete_FullMethodName                = "/Driver/Delete"
 	Driver_BootScripts_FullMethodName           = "/Driver/BootScripts"
 	Driver_RunGUI_FullMethodName                = "/Driver/RunGUI"
@@ -100,6 +101,9 @@ type DriverClient interface {
 	// (or the driver's internal shutdown deadline elapses) and returns a gRPC
 	// error status if the shutdown failed.
 	Stop(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Suspend pauses the VM, persists its state to disk, and terminates the VM
+	// process. Drivers that do not report Features.canSuspend return Unimplemented.
+	Suspend(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	// Delete removes the instance created by Create (and its driver-specific
 	// files). The generic instance directory is removed by the host agent.
 	Delete(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*emptypb.Empty, error)
@@ -208,6 +212,16 @@ func (c *driverClient) Stop(ctx context.Context, in *emptypb.Empty, opts ...grpc
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(emptypb.Empty)
 	err := c.cc.Invoke(ctx, Driver_Stop_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *driverClient) Suspend(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, Driver_Suspend_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -422,6 +436,9 @@ type DriverServer interface {
 	// (or the driver's internal shutdown deadline elapses) and returns a gRPC
 	// error status if the shutdown failed.
 	Stop(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
+	// Suspend pauses the VM, persists its state to disk, and terminates the VM
+	// process. Drivers that do not report Features.canSuspend return Unimplemented.
+	Suspend(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
 	// Delete removes the instance created by Create (and its driver-specific
 	// files). The generic instance directory is removed by the host agent.
 	Delete(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
@@ -478,64 +495,67 @@ type DriverServer interface {
 type UnimplementedDriverServer struct{}
 
 func (UnimplementedDriverServer) Validate(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Validate not implemented")
+	return nil, status.Error(codes.Unimplemented, "method Validate not implemented")
 }
 func (UnimplementedDriverServer) Create(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Create not implemented")
+	return nil, status.Error(codes.Unimplemented, "method Create not implemented")
 }
 func (UnimplementedDriverServer) CreateDisk(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CreateDisk not implemented")
+	return nil, status.Error(codes.Unimplemented, "method CreateDisk not implemented")
 }
 func (UnimplementedDriverServer) Start(*emptypb.Empty, grpc.ServerStreamingServer[StartResponse]) error {
-	return status.Errorf(codes.Unimplemented, "method Start not implemented")
+	return status.Error(codes.Unimplemented, "method Start not implemented")
 }
 func (UnimplementedDriverServer) Stop(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Stop not implemented")
+	return nil, status.Error(codes.Unimplemented, "method Stop not implemented")
+}
+func (UnimplementedDriverServer) Suspend(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method Suspend not implemented")
 }
 func (UnimplementedDriverServer) Delete(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Delete not implemented")
+	return nil, status.Error(codes.Unimplemented, "method Delete not implemented")
 }
 func (UnimplementedDriverServer) BootScripts(context.Context, *emptypb.Empty) (*BootScriptsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method BootScripts not implemented")
+	return nil, status.Error(codes.Unimplemented, "method BootScripts not implemented")
 }
 func (UnimplementedDriverServer) RunGUI(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method RunGUI not implemented")
+	return nil, status.Error(codes.Unimplemented, "method RunGUI not implemented")
 }
 func (UnimplementedDriverServer) ChangeDisplayPassword(context.Context, *ChangeDisplayPasswordRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ChangeDisplayPassword not implemented")
+	return nil, status.Error(codes.Unimplemented, "method ChangeDisplayPassword not implemented")
 }
 func (UnimplementedDriverServer) GetDisplayConnection(context.Context, *emptypb.Empty) (*GetDisplayConnectionResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetDisplayConnection not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetDisplayConnection not implemented")
 }
 func (UnimplementedDriverServer) CreateSnapshot(context.Context, *CreateSnapshotRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CreateSnapshot not implemented")
+	return nil, status.Error(codes.Unimplemented, "method CreateSnapshot not implemented")
 }
 func (UnimplementedDriverServer) ApplySnapshot(context.Context, *ApplySnapshotRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ApplySnapshot not implemented")
+	return nil, status.Error(codes.Unimplemented, "method ApplySnapshot not implemented")
 }
 func (UnimplementedDriverServer) DeleteSnapshot(context.Context, *DeleteSnapshotRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeleteSnapshot not implemented")
+	return nil, status.Error(codes.Unimplemented, "method DeleteSnapshot not implemented")
 }
 func (UnimplementedDriverServer) ListSnapshots(context.Context, *emptypb.Empty) (*ListSnapshotsResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ListSnapshots not implemented")
+	return nil, status.Error(codes.Unimplemented, "method ListSnapshots not implemented")
 }
 func (UnimplementedDriverServer) ForwardGuestAgent(context.Context, *emptypb.Empty) (*ForwardGuestAgentResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ForwardGuestAgent not implemented")
+	return nil, status.Error(codes.Unimplemented, "method ForwardGuestAgent not implemented")
 }
 func (UnimplementedDriverServer) GuestAgentConn(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GuestAgentConn not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GuestAgentConn not implemented")
 }
 func (UnimplementedDriverServer) Configure(context.Context, *SetConfigRequest) (*SetConfigResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Configure not implemented")
+	return nil, status.Error(codes.Unimplemented, "method Configure not implemented")
 }
 func (UnimplementedDriverServer) Info(context.Context, *emptypb.Empty) (*InfoResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method Info not implemented")
+	return nil, status.Error(codes.Unimplemented, "method Info not implemented")
 }
 func (UnimplementedDriverServer) SSHAddress(context.Context, *emptypb.Empty) (*SSHAddressResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SSHAddress not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SSHAddress not implemented")
 }
 func (UnimplementedDriverServer) AdditionalSetupForSSH(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AdditionalSetupForSSH not implemented")
+	return nil, status.Error(codes.Unimplemented, "method AdditionalSetupForSSH not implemented")
 }
 func (UnimplementedDriverServer) mustEmbedUnimplementedDriverServer() {}
 func (UnimplementedDriverServer) testEmbeddedByValue()                {}
@@ -548,7 +568,7 @@ type UnsafeDriverServer interface {
 }
 
 func RegisterDriverServer(s grpc.ServiceRegistrar, srv DriverServer) {
-	// If the following call pancis, it indicates UnimplementedDriverServer was
+	// If the following call panics, it indicates UnimplementedDriverServer was
 	// embedded by pointer and is nil.  This will cause panics if an
 	// unimplemented method is ever invoked, so we test this at initialization
 	// time to prevent it from happening at runtime later due to I/O.
@@ -637,6 +657,24 @@ func _Driver_Stop_Handler(srv interface{}, ctx context.Context, dec func(interfa
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(DriverServer).Stop(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Driver_Suspend_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DriverServer).Suspend(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Driver_Suspend_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DriverServer).Suspend(ctx, req.(*emptypb.Empty))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -933,6 +971,10 @@ var Driver_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Stop",
 			Handler:    _Driver_Stop_Handler,
+		},
+		{
+			MethodName: "Suspend",
+			Handler:    _Driver_Suspend_Handler,
 		},
 		{
 			MethodName: "Delete",

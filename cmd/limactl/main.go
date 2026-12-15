@@ -185,6 +185,8 @@ func newApp() *cobra.Command {
 		newCreateCommand(),
 		newStartCommand(),
 		newStopCommand(),
+		newSuspendCommand(),
+		newResumeCommand(),
 		newShellCommand(),
 		newCopyCommand(),
 		newListCommand(),

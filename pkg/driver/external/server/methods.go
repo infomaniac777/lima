@@ -331,3 +331,17 @@ func (s *DriverServer) AdditionalSetupForSSH(ctx context.Context, _ *emptypb.Emp
 	s.logger.Debug("AdditionalSetupForSSH succeeded")
 	return &emptypb.Empty{}, nil
 }
+
+func (s *DriverServer) Suspend(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
+	s.logger.Debug("Received Suspend request")
+	suspender, ok := s.driver.(driver.Suspender)
+	if !ok {
+		return nil, status.Error(codes.Unimplemented, driver.ErrDriverNotSuspender.Error())
+	}
+	if err := suspender.Suspend(ctx); err != nil {
+		s.logger.WithError(err).Error("Suspend failed")
+		return &emptypb.Empty{}, err
+	}
+	s.logger.Debug("Suspend succeeded")
+	return &emptypb.Empty{}, nil
+}

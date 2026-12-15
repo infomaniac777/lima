@@ -630,6 +630,9 @@ func startAction(cmd *cobra.Command, args []string) error {
 		return nil
 	case limatype.StatusStopped:
 		// NOP
+	case limatype.StatusSuspended:
+		return fmt.Errorf("the instance %#q is suspended; run `limactl resume %s` (or `limactl stop -f %s` to discard saved state)",
+			inst.Name, inst.Name, inst.Name)
 	default:
 		logrus.Warnf("expected status %#q, got %#q", limatype.StatusStopped, inst.Status)
 	}

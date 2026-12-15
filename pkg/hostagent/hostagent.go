@@ -68,8 +68,11 @@ type HostAgent struct {
 	onClose   []func() error // LIFO
 	onCloseMu sync.Mutex
 
-	driver   driver.Driver
-	signalCh chan os.Signal
+	driver      driver.Driver
+	signalCh    chan os.Signal
+	suspendCh   chan struct{}
+	suspendOnce sync.Once
+	resuming    bool
 
 	eventEnc   *json.Encoder
 	eventEncMu sync.Mutex
@@ -192,20 +195,23 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 		rosettaBinFmt = false
 	}
 
+	resuming := inst.Status == limatype.StatusSuspended
 	var iid string
-	switch *inst.Config.OS {
-	case limatype.WINDOWS:
-		iid, err = cidata.GenerateWindowsISO(ctx, inst.Dir, instName, inst.Config, udpDNSLocalPort, tcpDNSLocalPort, vSockPort, virtioPort, noCloudInit, rosettaEnabled, rosettaBinFmt)
-		if err != nil {
-			return nil, err
-		}
-	default:
-		if err := cidata.GenerateCloudConfig(ctx, inst.Dir, instName, inst.Config); err != nil {
-			return nil, err
-		}
-		iid, err = cidata.GenerateISO9660(ctx, limaDriver, inst.Dir, instName, inst.Config, udpDNSLocalPort, tcpDNSLocalPort, o.guestAgentBinary, o.nerdctlArchive, vSockPort, virtioPort, noCloudInit, rosettaEnabled, rosettaBinFmt)
-		if err != nil {
-			return nil, err
+	if !resuming {
+		switch *inst.Config.OS {
+		case limatype.WINDOWS:
+			iid, err = cidata.GenerateWindowsISO(ctx, inst.Dir, instName, inst.Config, udpDNSLocalPort, tcpDNSLocalPort, vSockPort, virtioPort, noCloudInit, rosettaEnabled, rosettaBinFmt)
+			if err != nil {
+				return nil, err
+			}
+		default:
+			if err := cidata.GenerateCloudConfig(ctx, inst.Dir, instName, inst.Config); err != nil {
+				return nil, err
+			}
+			iid, err = cidata.GenerateISO9660(ctx, limaDriver, inst.Dir, instName, inst.Config, udpDNSLocalPort, tcpDNSLocalPort, o.guestAgentBinary, o.nerdctlArchive, vSockPort, virtioPort, noCloudInit, rosettaEnabled, rosettaBinFmt)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -271,6 +277,8 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 		sshConfig:         sshConfig,
 		driver:            limaDriver,
 		signalCh:          signalCh,
+		suspendCh:         make(chan struct{}),
+		resuming:          resuming,
 		eventEnc:          json.NewEncoder(stdout),
 		vSockPort:         vSockPort,
 		virtioPort:        virtioPort,
@@ -553,10 +561,14 @@ func (a *HostAgent) startRoutinesAndWait(ctx context.Context, errCh <-chan error
 		stRunning.Running = true
 		a.emitEvent(ctx, events.Event{Status: stRunning})
 	}()
-	// wait for either the driver to stop or a signal to shut down
+	// wait for either the driver to stop, a suspend request, or a signal to shut down
+	suspending := false
 	select {
 	case driverErr := <-errCh:
 		logrus.Infof("Driver stopped due to error: %#q", driverErr)
+	case <-a.suspendCh:
+		logrus.Info("Received suspend request, suspending the host agent")
+		suspending = true
 	case sig := <-a.signalCh:
 		logrus.Infof("Received %s, shutting down the host agent", osutil.SignalName(sig))
 	}
@@ -565,7 +577,16 @@ func (a *HostAgent) startRoutinesAndWait(ctx context.Context, errCh <-chan error
 		logrus.WithError(closeErr).Warn("an error during shutting down the host agent")
 	}
 	cancelHA()
-	stopErr := a.driver.Stop(ctx)
+	var stopErr error
+	if suspending {
+		if suspender, ok := a.concreteDriver().(driver.Suspender); ok {
+			stopErr = suspender.Suspend(ctx)
+		} else {
+			stopErr = fmt.Errorf("driver %q: %w", a.driver.Info(ctx).Name, driver.ErrDriverNotSuspender)
+		}
+	} else {
+		stopErr = a.driver.Stop(ctx)
+	}
 	// Stop the external driver gRPC server now that the instance is shutting down.
 	server.Stop(a.instDir, false)
 	return stopErr
@@ -586,6 +607,20 @@ func (a *HostAgent) Screenshot(ctx context.Context, format string) ([]byte, erro
 		return nil, fmt.Errorf("driver %q: %w", a.driver.Info(ctx).Name, driver.ErrDriverNotScreenshotter)
 	}
 	return s.CaptureScreenshot(format)
+}
+
+// Suspend initiates a VM suspend if the active driver implements driver.Suspender.
+func (a *HostAgent) Suspend(ctx context.Context) error {
+	if !a.driver.Info(ctx).Features.CanSuspend {
+		return fmt.Errorf("driver %q: %w", a.driver.Info(ctx).Name, driver.ErrDriverNotSuspender)
+	}
+	if _, ok := a.concreteDriver().(driver.Suspender); !ok {
+		return fmt.Errorf("driver %q: %w", a.driver.Info(ctx).Name, driver.ErrDriverNotSuspender)
+	}
+	a.suspendOnce.Do(func() {
+		close(a.suspendCh)
+	})
+	return nil
 }
 
 func (a *HostAgent) Info(_ context.Context) (*hostagentapi.Info, error) {
@@ -666,6 +701,10 @@ func (a *HostAgent) startHostAgentRoutines(ctx context.Context) error {
 		optionalReqs = a.optionalWinRequirements()
 		finalReqs = a.finalWinRequirements()
 	}
+	if a.resuming {
+		optionalReqs = nil
+		finalReqs = nil
+	}
 	totalSteps := len(essentialReqs) + len(optionalReqs) + len(finalReqs)
 	if hasGuestAgentDaemon {
 		totalSteps++ // for the explicit "guest agent is running" wait
@@ -737,7 +776,7 @@ ln -sf "${SSH_AUTH_SOCK}" /run/host-services/ssh-auth.sock`
 	if hasGuestAgentDaemon {
 		go a.watchGuestAgentEvents(ctx)
 		go a.startTimeSync(ctx)
-		if a.showProgress {
+		if a.showProgress && !a.resuming {
 			cloudInitDone := make(chan struct{})
 			go func() {
 				timeoutCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)

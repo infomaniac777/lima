@@ -44,7 +44,13 @@ import (
 	"github.com/lima-vm/lima/v2/pkg/networks/usernet"
 	"github.com/lima-vm/lima/v2/pkg/osutil"
 	"github.com/lima-vm/lima/v2/pkg/reflectutil"
+	"github.com/lima-vm/lima/v2/pkg/store"
 	"github.com/lima-vm/lima/v2/pkg/version/versionutil"
+)
+
+const (
+	qemuSuspendTag    = "lima-suspend"
+	qemuSuspendMarker = "qemu-suspended"
 )
 
 type LimaQemuDriver struct {
@@ -407,6 +413,9 @@ func (l *LimaQemuDriver) Start(ctx context.Context) (chan error, error) {
 		}
 		qArgsFinal = append(qArgsFinal, applied)
 	}
+	if osutil.FileExists(filepath.Join(l.Instance.Dir, qemuSuspendMarker)) {
+		qArgsFinal = append(qArgsFinal, "-loadvm", qemuSuspendTag)
+	}
 	qCmd := exec.CommandContext(ctx, qExe, qArgsFinal...)
 	// QEMU looks up its firmware files (BIOS, option ROMs, keymaps) in the working directory first.
 	// Do not inherit the directory where `limactl start` was executed, as it may be writable by a guest.
@@ -493,6 +502,9 @@ func (l *LimaQemuDriver) Start(ctx context.Context) (chan error, error) {
 	if err := qCmd.Start(); err != nil {
 		return nil, err
 	}
+	if err := os.Remove(filepath.Join(l.Instance.Dir, qemuSuspendMarker)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		logrus.WithError(err).Warn("Failed to remove QEMU suspend marker")
+	}
 	l.qCmd = qCmd
 	l.qWaitCh = make(chan error, 1)
 	qWaitErrCh := make(chan error, 1)
@@ -544,6 +556,43 @@ func coordinateQEMUWait(cancel context.CancelFunc, qWaitCh chan<- error, qWaitEr
 
 func (l *LimaQemuDriver) Stop(ctx context.Context) error {
 	return l.shutdownQEMU(ctx, 3*time.Minute, l.qCmd, l.qWaitCh)
+}
+
+var _ driver.Suspender = (*LimaQemuDriver)(nil)
+
+func (l *LimaQemuDriver) Suspend(ctx context.Context) error {
+	qCfg := Config{
+		Name:        l.Instance.Name,
+		InstanceDir: l.Instance.Dir,
+		LimaYAML:    l.Instance.Config,
+	}
+	if err := Save(ctx, qCfg, true, qemuSuspendTag); err != nil {
+		return fmt.Errorf("failed to save qemu vm state: %w", err)
+	}
+	markerPath := filepath.Join(l.Instance.Dir, qemuSuspendMarker)
+	if err := os.WriteFile(markerPath, nil, 0o600); err != nil {
+		return fmt.Errorf("failed to write suspend marker %#q: %w", markerPath, err)
+	}
+	if usernetIndex := limayaml.FirstUsernetIndex(l.Instance.Config); usernetIndex != -1 {
+		client := usernet.NewClientByName(l.Instance.Config.Networks[usernetIndex].Lima)
+		if err := client.UnExposeSSH(l.SSHLocalPort); err != nil {
+			logrus.Warnf("Failed to remove SSH binding for port %d", l.SSHLocalPort)
+		}
+	}
+	qmpSockPath := filepath.Join(l.Instance.Dir, filenames.QMPSock)
+	qmpClient, err := qmp.NewSocketMonitor("unix", qmpSockPath, 5*time.Second)
+	if err != nil {
+		return l.killQEMU(ctx, 30*time.Second, l.qCmd, l.qWaitCh)
+	}
+	if err := qmpClient.Connect(); err != nil {
+		return l.killQEMU(ctx, 30*time.Second, l.qCmd, l.qWaitCh)
+	}
+	defer func() { _ = qmpClient.Disconnect() }()
+	rawClient := raw.NewMonitor(qmpClient)
+	if err := rawClient.Quit(); err != nil {
+		return l.killQEMU(ctx, 30*time.Second, l.qCmd, l.qWaitCh)
+	}
+	return l.waitForQEMUExit(ctx, 30*time.Second, l.qCmd, l.qWaitCh)
 }
 
 func (l *LimaQemuDriver) ChangeDisplayPassword(_ context.Context, password string) error {
@@ -814,6 +863,10 @@ func (l *LimaQemuDriver) shutdownQEMU(ctx context.Context, timeout time.Duration
 		logrus.WithError(err).Warnf("failed to send system_powerdown command via the QMP socket %#q, forcibly killing QEMU", qmpSockPath)
 		return l.killQEMU(ctx, timeout, qCmd, qWaitCh)
 	}
+	return l.waitForQEMUExit(ctx, timeout, qCmd, qWaitCh)
+}
+
+func (l *LimaQemuDriver) waitForQEMUExit(ctx context.Context, timeout time.Duration, qCmd *exec.Cmd, qWaitCh <-chan error) error {
 	timeoutCtx, timeoutCancel := context.WithTimeout(ctx, timeout)
 	defer timeoutCancel()
 
@@ -974,6 +1027,7 @@ func (l *LimaQemuDriver) Info(_ context.Context) driver.Info {
 		DynamicSSHAddress:     false,
 		SkipSocketForwarding:  false,
 		CanRunGUI:             false,
+		CanSuspend:            true,
 		SupportedImageFormats: []string{string(qcow2.Type), string(rawImage.Type), string(vmdk.Type), string(vhdx.Type)}, // Not a comprehensive list of supported formats
 	}
 	return info
@@ -983,7 +1037,17 @@ func (l *LimaQemuDriver) SSHAddress(_ context.Context) (string, error) {
 	return "127.0.0.1", nil
 }
 
-func (l *LimaQemuDriver) InspectStatus(_ context.Context, _ *limatype.Instance) string {
+func (l *LimaQemuDriver) InspectStatus(_ context.Context, inst *limatype.Instance) string {
+	if inst == nil || inst.Dir == "" || inst.HostAgentPID != 0 {
+		return ""
+	}
+	pid, err := store.ReadPIDFile(filepath.Join(inst.Dir, filenames.PIDFile(*inst.Config.VMType)))
+	if err != nil || pid != 0 {
+		return ""
+	}
+	if osutil.FileExists(filepath.Join(inst.Dir, qemuSuspendMarker)) {
+		return string(limatype.StatusSuspended)
+	}
 	return ""
 }
 

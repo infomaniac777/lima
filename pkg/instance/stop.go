@@ -141,6 +141,11 @@ func StopForcibly(inst *limatype.Instance) {
 		logrus.Info("The host agent process seems already stopped")
 	}
 
+	statePath := filepath.Join(inst.Dir, filenames.VzMachineState)
+	if err := os.Remove(statePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		logrus.WithError(err).Warnf("Failed to remove %#q", statePath)
+	}
+
 	globPatterns := strings.ReplaceAll(strings.Join(filenames.TmpFileSuffixes, " "), ".", "*.")
 	logrus.Infof("Removing %s under %#q", globPatterns, inst.Dir)
 

@@ -88,3 +88,25 @@ func TestValidateRejectsHostLoopbackFalseWithUserV2(t *testing.T) {
 	l := &LimaVzDriver{Instance: &limatype.Instance{Config: cfg}}
 	assert.ErrorContains(t, l.Validate(t.Context()), "not supported with a `user-v2` network")
 }
+
+func TestInspectStatusSuspended(t *testing.T) {
+	dir := t.TempDir()
+	vmType := limatype.VZ
+	inst := &limatype.Instance{
+		Dir:    dir,
+		Config: &limatype.LimaYAML{VMType: &vmType},
+	}
+	l := &LimaVzDriver{Instance: inst}
+
+	// No state file -> empty status (falls back to PID inspection).
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), "")
+
+	// State file present and no PIDs -> StatusSuspended.
+	statePath := filepath.Join(dir, filenames.VzMachineState)
+	assert.NilError(t, os.WriteFile(statePath, []byte("state"), 0o600))
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), string(limatype.StatusSuspended))
+
+	// HostAgentPID present -> does not report StatusSuspended.
+	inst.HostAgentPID = 12345
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), "")
+}

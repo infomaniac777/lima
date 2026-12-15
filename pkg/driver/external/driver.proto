@@ -64,6 +64,10 @@ service Driver {
   // error status if the shutdown failed.
   rpc Stop(google.protobuf.Empty) returns (google.protobuf.Empty);
 
+  // Suspend pauses the VM, persists its state to disk, and terminates the VM
+  // process. Drivers that do not report Features.canSuspend return Unimplemented.
+  rpc Suspend(google.protobuf.Empty) returns (google.protobuf.Empty);
+
   // Delete removes the instance created by Create (and its driver-specific
   // files). The generic instance directory is removed by the host agent.
   rpc Delete(google.protobuf.Empty) returns (google.protobuf.Empty);

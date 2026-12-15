@@ -536,3 +536,22 @@ esac
 		assert.Equal(t, len(f.CPUHelp), 0)
 	})
 }
+
+func TestQemuInspectStatusSuspended(t *testing.T) {
+	dir := t.TempDir()
+	vmType := limatype.QEMU
+	inst := &limatype.Instance{
+		Dir:    dir,
+		Config: &limatype.LimaYAML{VMType: &vmType},
+	}
+	l := &LimaQemuDriver{Instance: inst}
+
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), "")
+
+	markerPath := filepath.Join(dir, qemuSuspendMarker)
+	assert.NilError(t, os.WriteFile(markerPath, nil, 0o600))
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), string(limatype.StatusSuspended))
+
+	inst.HostAgentPID = 12345
+	assert.Equal(t, l.InspectStatus(t.Context(), inst), "")
+}
