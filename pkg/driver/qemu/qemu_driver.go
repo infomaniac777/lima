@@ -1023,11 +1023,15 @@ func (l *LimaQemuDriver) Info(_ context.Context) driver.Info {
 	info.VirtioPort = l.virtioPort
 	info.VsockPort = l.vSockPort
 
+	canSuspend := false
+	if l.Instance != nil && l.Instance.Config != nil {
+		canSuspend = len(l.Instance.Config.Mounts) == 0 || (l.Instance.Config.MountType != nil && *l.Instance.Config.MountType == limatype.REVSSHFS)
+	}
 	info.Features = driver.DriverFeatures{
 		DynamicSSHAddress:     false,
 		SkipSocketForwarding:  false,
 		CanRunGUI:             false,
-		CanSuspend:            true,
+		CanSuspend:            canSuspend,
 		SupportedImageFormats: []string{string(qcow2.Type), string(rawImage.Type), string(vmdk.Type), string(vhdx.Type)}, // Not a comprehensive list of supported formats
 	}
 	return info

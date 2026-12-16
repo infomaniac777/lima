@@ -331,7 +331,7 @@ true
 `,
 		debugHint: `The persistent ssh ControlMaster should be started immediately.`,
 	}
-	if *a.instConfig.Plain || *a.instConfig.OS != limatype.LINUX {
+	if *a.instConfig.Plain || *a.instConfig.OS != limatype.LINUX || a.resuming {
 		req = append(req, startControlMasterReq)
 		return req
 	}

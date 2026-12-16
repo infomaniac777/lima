@@ -107,6 +107,7 @@ type options struct {
 	guestAgentBinary string
 	nerdctlArchive   string // local path, not URL
 	showProgress     bool
+	resuming         bool
 }
 
 type Opt func(*options) error
@@ -128,6 +129,13 @@ func WithNerdctlArchive(s string) Opt {
 func WithCloudInitProgress(enabled bool) Opt {
 	return func(o *options) error {
 		o.showProgress = enabled
+		return nil
+	}
+}
+
+func WithResuming(enabled bool) Opt {
+	return func(o *options) error {
+		o.resuming = enabled
 		return nil
 	}
 }
@@ -195,7 +203,7 @@ func New(ctx context.Context, instName string, stdout io.Writer, signalCh chan o
 		rosettaBinFmt = false
 	}
 
-	resuming := inst.Status == limatype.StatusSuspended
+	resuming := o.resuming || inst.Status == limatype.StatusSuspended
 	if resuming {
 		if err := loadPinnedYAMLIfChanged(ctx, inst); err != nil {
 			return nil, err
@@ -1125,6 +1133,12 @@ func (a *HostAgent) processGuestAgentEvents(ctx context.Context, client *guestag
 			a.grpcPortForwarder.OnEvent(ctx, dialContext, ev)
 		}
 		return nil
+	}
+
+	if a.resuming && len(info.LocalPorts) > 0 {
+		if err := onEvent(&guestagentapi.Event{AddedLocalPorts: info.LocalPorts}); err != nil {
+			return err
+		}
 	}
 
 	if err := client.Events(ctx, onEvent); err != nil {

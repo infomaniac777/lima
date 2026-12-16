@@ -294,6 +294,9 @@ func StartWithPaths(ctx context.Context, inst *limatype.Instance, launchHostAgen
 		if showProgress {
 			args = append(args, "--progress")
 		}
+		if inst.Status == limatype.StatusSuspended {
+			args = append(args, "--resume")
+		}
 		args = append(args, inst.Name)
 		haCmd = exec.CommandContext(ctx, limactl, args...)
 

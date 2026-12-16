@@ -77,6 +77,9 @@ func restoreVM(machine *vz.VirtualMachine, statePath string) error {
 	if err := machine.RestoreMachineStateFromURL(statePath); err != nil {
 		return fmt.Errorf("failed to restore vz machine state from %#q: %w", statePath, err)
 	}
+	if err := machine.Resume(); err != nil {
+		return fmt.Errorf("failed to resume restored vz machine: %w", err)
+	}
 	if err := os.Remove(statePath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		logrus.WithError(err).Warnf("Failed to remove restored machine state file %#q", statePath)
 	}

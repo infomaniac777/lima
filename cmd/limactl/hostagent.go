@@ -38,6 +38,7 @@ func newHostagentCommand() *cobra.Command {
 	hostagentCommand.Flags().String("guestagent", "", "Local file path (not URL) of lima-guestagent.OS-ARCH[.gz]")
 	hostagentCommand.Flags().String("nerdctl-archive", "", "Local file path (not URL) of nerdctl-full-VERSION-GOOS-GOARCH.tar.gz")
 	hostagentCommand.Flags().Bool("progress", false, "Show provision script progress by monitoring cloud-init logs")
+	hostagentCommand.Flags().Bool("resume", false, "Resume from suspended state instead of cold boot")
 	return hostagentCommand
 }
 
@@ -108,6 +109,13 @@ func hostagentAction(cmd *cobra.Command, args []string) error {
 	}
 	if showProgress {
 		opts = append(opts, hostagent.WithCloudInitProgress(showProgress))
+	}
+	resuming, err := cmd.Flags().GetBool("resume")
+	if err != nil {
+		return err
+	}
+	if resuming {
+		opts = append(opts, hostagent.WithResuming(true))
 	}
 	ha, err := hostagent.New(ctx, instName, stdout, signalCh, opts...)
 	if err != nil {

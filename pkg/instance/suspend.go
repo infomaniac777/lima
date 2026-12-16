@@ -61,8 +61,8 @@ func waitForInstanceSuspended(ctx context.Context, inst *limatype.Instance) erro
 			case limatype.StatusSuspended:
 				logrus.Infof("The instance %s is suspended", updatedInst.Name)
 				return nil
-			case limatype.StatusStopped:
-				return fmt.Errorf("instance %s stopped without entering suspended state", updatedInst.Name)
+			case limatype.StatusStopped, limatype.StatusBroken:
+				return fmt.Errorf("instance %s failed to suspend (status %#q)", updatedInst.Name, updatedInst.Status)
 			}
 		case <-ctx.Done():
 			return errors.New("timed out waiting for instance to suspend after 3 minutes")
