@@ -1,128 +1,36 @@
-[[🌎**Web site**]](https://lima-vm.io/)
-[[📖**Documentation**]](https://lima-vm.io/docs/)
-[[👤**Slack (`#lima`)**]](https://slack.cncf.io)
+# Lima VM Live Suspend & Resume (PoC Status Log)[^1]
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/static/images/logo-dark.svg">
-  <img alt="Shows a stylized 'Lima' text in bold, modern font" src="website/static/images/logo.svg" width=400 />
-</picture>
+## Feature Overview
+Live VM suspend and resume for Lima (`limactl suspend` / `limactl resume`), tracked under upstream Issue #598:
+- **Save-to-disk + exit model:** `limactl suspend` asks `HostAgent` (over `ha.sock`) to tear down SSH/port-forwards/mounts, pause the VM, persist CPU + RAM + device state to disk (`StatusSuspended`), and exit `HostAgent` and the hypervisor cleanly.
+- **Resume:** `limactl resume` restores the VM from its saved state without a cold boot, skips `cidata.iso` regeneration, pins/warns on `lima.yaml` drift, replays active `GuestAgent` port forwards, and runs immediate clock sync.
+- **Drivers & Contract:** Implemented for **`vz`** (`darwin/arm64`, macOS 14+ via `Virtualization.framework`), **`qemu`** (QMP `savevm` / `quit` / `-loadvm` when no `9p`/`virtiofs` mounts are active), and projected over **`pkg/driver/external`** gRPC (`driver.proto`).
 
-# Lima: Linux Machines
+---
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/lima-vm/lima)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/6505/badge)](https://www.bestpractices.dev/projects/6505)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/lima-vm/lima/badge)](https://scorecard.dev/viewer/?uri=github.com/lima-vm/lima)
+## Test Results
 
-[Lima](https://lima-vm.io/) launches Linux virtual machines with automatic file sharing and port forwarding (similar to WSL2).
+### Unit Tests (`go test`)
+- **Passed** across all modified packages (`pkg/driver/vz`, `pkg/driver/qemu`, `pkg/driver/external/server`, `pkg/hostagent`, `pkg/hostagent/api/client`, `pkg/instance`, `pkg/store`, `pkg/limatype`, `cmd/limactl`).
+- Covers `StatusSuspended` inspection, `HostAgentClient.Suspend` HTTP status handling, external driver gRPC `Suspend` (`Unimplemented` and success paths), `Instance.Suspend` status guards, and `lima.yaml` pinning/drift fallback.
 
-The original goal of Lima was to promote [containerd](https://containerd.io) including [nerdctl (contaiNERD ctl)](https://github.com/containerd/nerdctl)
-to Mac users, but Lima can be used for non-container applications as well.
+### Live End-to-End Tests (`darwin/arm64`)
 
-Lima also supports other container engines (Docker, Podman, Kubernetes, etc.) and non-macOS hosts (Linux, NetBSD, etc.).
+| Driver | Guest OS / Kernel | Mount Type | Outcome | Notes |
+| --- | --- | --- | --- | --- |
+| `vz` | Alpine 3.24 | none | 🟢 **Pass** | Suspend ~1s, resume ~1s; `boot_id`, `/tmp` RAM file, background `nc` process, and `TimeSync` (`-18.5s` drift -> `0ms`) verified. |
+| `vz` | Ubuntu 26.04 (`ubuntu-lts`) | `virtiofs` | 🟢 **Pass** | Suspend ~2s, resume ~2s; `boot_id`, `/tmp` RAM file, `ssh.overVsock`, `systemd`, `containerd`, `TimeSync`, and dynamic `portForwards` (`HTTP 200` on `127.0.0.1:18080`) verified. |
+| `vz` | Debian 13 (`genericcloud`, `-cloud-arm64`) | `virtiofs` / `reverse-sshfs` / none | 🔴 **Fail** | `RestoreMachineStateFromURL` fails with `VZErrorDomain Code=12 ("invalid argument")`. |
+| `vz` | Debian 12 (`genericcloud`, `-cloud-arm64`) | `virtiofs` | 🔴 **Fail** | Same `VZErrorDomain Code=12 ("invalid argument")` on restore. |
+| `vz` | Debian 13 (`linux-image-arm64`, `6.12.121+deb13-arm64`) | `virtiofs` | 🟢 **Pass** | Swapping off `-cloud-arm64` to full `linux-image-arm64` kernel resolved `Code=12`; suspend/resume ~2s with `virtiofs` and `ssh.overVsock`. |
+| `qemu` | Alpine 3.24 | `9p` (default) | 🔴 **Fail (expected)** | QEMU blocks `savevm` when `9p` or `virtiofs` is mounted; `CanSuspend` now gates QEMU to `reverse-sshfs` or no mounts. |
+| `qemu` | Alpine 3.24 | `reverse-sshfs` | 🟢 **Pass** | Suspend ~1s, resume ~1s; `boot_id`, `/tmp` RAM file, and `reverse-sshfs` unmount/remount verified. |
+| `qemu` | Debian 13 (`genericcloud`, `6.12.118+deb13-cloud-arm64`) | none | 🟢 **Pass** | Suspend ~1s, resume ~1s; `boot_id` and `/tmp` RAM file verified. |
 
-## Getting started
-Set up (Homebrew):
-```bash
-brew install lima
-limactl start
-```
+---
 
-If you are on Windows, Lima can be installed through PowerShell using:
-```powershell
-winget install Lima.Lima
-```
+## Open Items Before Upstream PRs
+1. Slice `vm_pause_restore_poc` into small, standalone PRs off `upstream/master` (without this `README.md`).
+2. Decide whether to investigate Debian `-cloud-arm64` `VZErrorDomain Code=12` further or document it as a known guest-kernel limitation on `vz`.
 
-For other installation methods, see <https://lima-vm.io/docs/installation/>.
-
-To run Linux commands:
-```bash
-lima uname -a
-```
-
-To run containers with containerd:
-```bash
-lima nerdctl run --rm hello-world
-```
-
-To run containers with Docker:
-```bash
-limactl start template:docker
-export DOCKER_HOST=$(limactl list docker --format 'unix://{{.Dir}}/sock/docker.sock')
-docker run --rm hello-world
-```
-
-To run containers with Kubernetes:
-```bash
-limactl start template:k8s
-export KUBECONFIG=$(limactl list k8s --format '{{.Dir}}/copied-from-guest/kubeconfig.yaml')
-kubectl apply -f ...
-```
-
-See <https://lima-vm.io/docs/> for the further information.
-
-## Software Bill of Materials (SBOM)
-
-The "sbom" download contains SBOM in the CycloneDX format since v2.3.
-
-There are both "app" \*.bom.json and "mod" bom.json files:
-
-- SBOMs generated with "app" include only those modules that the target application
-  actually depends on. Modules required by tests or packages that are not imported
-  by the application are not included. Build constraints are evaluated, which enables
-  a very detailed view of what's really compiled into an application's binary.
-
-- SBOMs generated with "mod" include the aggregate of modules required by all
-  packages in the target module. This optionally includes modules required by
-  tests and test packages. Build constraints are NOT evaluated, allowing for
-  a "whole picture" view on the target module's dependencies.
-
-## Contributing
-
-We welcome contributions! Please see our [Contributing Guide](https://lima-vm.io/docs/community/contributing/) for details on:
-
-- **Developer Certificate of Origin (DCO)**: All commits must be signed off with `git commit -s`
-- Code licensing and pull request guidelines
-- Testing requirements
-
-## Community
-### Adopters
-
-Container environments:
-- [Rancher Desktop](https://rancherdesktop.io/): Kubernetes and container management to the desktop
-- [Colima](https://github.com/abiosoft/colima): Docker (and Kubernetes) on macOS with minimal setup
-- [Finch](https://github.com/runfinch/finch): Finch is a command line client for local container development
-- [Podman Desktop](https://podman-desktop.io/): Podman Desktop GUI has a plug-in for Lima virtual machines
-
-GUI:
-- [Lima xbar plugin](https://github.com/unixorn/lima-xbar-plugin): [xbar](https://xbarapp.com/) plugin to start/stop VMs from the menu bar and see their running status.
-- [lima-gui](https://github.com/afbjorklund/lima-gui): Qt GUI for Lima
-
-### Communication channels
-<!-- Duplicated from https://lima-vm.io/docs/community/ -->
-- [GitHub Discussions](https://github.com/lima-vm/lima/discussions)
-- `#lima` channel in the CNCF Slack
-  - New account: <https://slack.cncf.io/>
-  - Login: <https://cloud-native.slack.com/>
-- Community meetings on Zoom (tentatively monthly)
-  - Meeting notes & agenda proposals: https://github.com/lima-vm/lima/discussions/categories/meetings
-  - Calendar: https://zoom-lfx.platform.linuxfoundation.org/meetings/lima
-
-### Social media accounts
-
-Follow us for project updates, release announcements, and community news:
-
-- https://x.com/thelimaproject
-- https://mastodon.social/@TheLimaProject
-
-### Code of Conduct
-Lima follows the [CNCF Code of Conduct](https://github.com/cncf/foundation/blob/main/code-of-conduct.md).
-
-- - -
-**We are a [Cloud Native Computing Foundation](https://cncf.io/) incubating project.**
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://www.cncf.io/wp-content/uploads/2022/07/cncf-white-logo.svg">
-  <img src="https://www.cncf.io/wp-content/uploads/2022/07/cncf-color-bg.svg" width=300 />
-</picture>
-
-The Linux Foundation® (TLF) has registered trademarks and uses trademarks. For a list of TLF trademarks, see [Trademark Usage](https://www.linuxfoundation.org/legal/trademark-usage).
+[^1]: This `README.md` is a PoC status log on the fork branch (`vm_pause_restore_poc`) and **must not be included in upstream PRs** to `lima-vm/lima`.
